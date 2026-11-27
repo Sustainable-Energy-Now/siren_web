@@ -348,6 +348,15 @@
                     <div class="change">{% if prev_ytd_summary %}vs {{ prev_ytd_summary.re_percentage_underlying|floatformat:1 }}% in {{ year|add:"-1" }}{% endif %}</div>
                 </td>
             </tr>
+            {% if fy_status %}
+            <tr>
+                <td class="summary-card {% if fy_status.status == 'ahead' %}success{% else %}warning{% endif %}" colspan="3">
+                    <div class="label">{% if fy_status.is_full_year %}{{ fy_status.label }} Full-Year Result{% else %}{{ fy_status.label }} FYTD{% endif %} vs {{ fy_status.target.target_re_percentage|floatformat:0 }}% Target</div>
+                    <div class="value">{{ fy_status.fytd_percentage|floatformat:1 }}%</div>
+                    <div class="change">Underlying RE%, Jul–{{ quarter_end_month|slice:":3" }}. {{ fy_status.message }}{% if not fy_status.is_full_year %} (month {{ fy_status.month_number }} of 12){% endif %}</div>
+                </td>
+            </tr>
+            {% endif %}
             <tr>
                 {% if target %}
                 <td class="summary-card {% if ytd_summary.re_percentage_operational >= target.target_re_percentage %}success{% else %}warning{% endif %}">

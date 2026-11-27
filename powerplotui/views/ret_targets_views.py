@@ -78,6 +78,7 @@ def ret_targets_list(request):
         'years_with_targets': years_with_targets,
         'scenario_type_choices': TargetScenario._meta.get_field('scenario_type').choices,
         'target_type_choices': TargetScenario._meta.get_field('target_type').choices,
+        'period_type_choices': TargetScenario._meta.get_field('period_type').choices,
         'siren_scenarios': siren_scenarios,
         'now': timezone.now(),
         'selected_scenario_type': selected_scenario_type,
@@ -101,6 +102,9 @@ def scenario_create(request):
             scenario_type = request.POST.get('scenario_type')
             year = int(request.POST.get('year', 2040))
             target_type = request.POST.get('target_type', 'ordinary')
+            period_type = request.POST.get('period_type', 'calendar')
+            if period_type not in ('calendar', 'financial'):
+                period_type = 'calendar'
 
             # Validate year
             if year < 2020 or year > 2100:
@@ -128,6 +132,7 @@ def scenario_create(request):
                 scenario=scenario_obj,
                 description=request.POST.get('description', '').strip(),
                 year=year,
+                period_type=period_type,
                 target_type=target_type,
                 operational_demand=float(request.POST.get('operational_demand')) if request.POST.get('operational_demand') else None,
                 underlying_demand=float(request.POST.get('underlying_demand')) if request.POST.get('underlying_demand') else None,
@@ -148,7 +153,7 @@ def scenario_create(request):
             logger.info(f"Created {target_label}: {scenario.display_name} for {year}")
 
         except IntegrityError as e:
-            messages.error(request, f'A scenario of type "{scenario_type}" for year {year} already exists.')
+            messages.error(request, f'A scenario of type "{scenario_type}" for {"FY" if period_type == "financial" else ""}{year} already exists.')
         except ValueError as e:
             messages.error(request, f'Invalid value: {str(e)}')
         except Exception as e:
@@ -179,6 +184,8 @@ def scenario_update(request, scenario_id):
             scenario.description = request.POST.get('description', '').strip()
             scenario.year = int(request.POST.get('year', 2040))
             scenario.target_type = request.POST.get('target_type', 'ordinary')
+            period_type = request.POST.get('period_type', 'calendar')
+            scenario.period_type = period_type if period_type in ('calendar', 'financial') else 'calendar'
             scenario.operational_demand = float(request.POST.get('operational_demand')) if request.POST.get('operational_demand') else None
             scenario.underlying_demand = float(request.POST.get('underlying_demand')) if request.POST.get('underlying_demand') else None
             scenario.storage = float(request.POST.get('storage')) if request.POST.get('storage') else None
@@ -260,6 +267,8 @@ def api_scenarios_list(request):
         'scenario_title': s.scenario.title if s.scenario else None,
         'description': s.description,
         'year': s.year,
+        'year_label': s.year_label,
+        'period_type': s.period_type,
         'target_type': s.target_type,
         'operational_demand': s.operational_demand,
         'underlying_demand': s.underlying_demand,
@@ -296,6 +305,8 @@ def api_scenario_detail(request, scenario_id):
         'scenario_title': scenario.scenario.title if scenario.scenario else None,
         'description': scenario.description,
         'year': scenario.year,
+        'year_label': scenario.year_label,
+        'period_type': scenario.period_type,
         'target_type': scenario.target_type,
         'target_type_display': scenario.get_target_type_display(),
         'operational_demand': scenario.operational_demand,

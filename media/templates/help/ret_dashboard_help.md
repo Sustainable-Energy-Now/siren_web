@@ -36,7 +36,7 @@ Storage is therefore left out of **both** sides of the RE% calculation, matching
 - **RE% (Operational)** is the grid-only equivalent: (wind + grid solar + biomass) ÷ grid generation excluding storage.
 - Battery and pumped-hydro discharge is not counted as renewable, and it is not added to the denominator either, because that energy was already counted once when it was generated.
 - **Peak Instantaneous RE%** and **Best Renewable Hour** use the same basis.
-- Progress against the SWIS targets (82% by 2030, 92% by 2035, 100% by 2040) is measured on RE% (Underlying).
+- Progress against the SWIS targets (75% by FY2030-31, 92% by 2035, 100% by 2040) is measured on RE% (Underlying). The WA Government's 75% target applies to the **financial year** 1 July 2030 – 30 June 2031 (FY2031, shown as "FY2030-31"); a financial year is labelled by the year it ends in. Targets carry a *Period* (calendar or financial year), so each is compared over its own period.
 
 **Emissions intensity** follows AEMO's basis: total emissions ÷ operational demand, in kg CO₂-e/kWh (numerically the same as t CO₂-e/MWh).
 
@@ -82,7 +82,7 @@ Two donut charts are displayed side by side showing the generation mix for the m
 - **Left chart** — operational generation mix (excludes rooftop solar)
 - **Right chart** — underlying generation mix (includes rooftop solar/DPV)
 
-Below the donut charts, the **Pathway to 2040 Target** line chart shows historical monthly RE% performance and the year-to-date cumulative line plotted against the target trajectory.
+Below the donut charts, the **Pathway to 2040 Target** line chart shows historical monthly RE% performance, the calendar year-to-date cumulative line and the financial-year-to-date (FYTD, July onwards) cumulative line plotted against the target trajectory. Everything on this chart is on the **underlying** basis, the same basis the targets are set on. Each target is plotted at the end of its period (financial-year targets at June, calendar-year targets at December); the FY2030-31 point is labelled "FY2030-31 75%".
 
 #### RE Performance
 Displays the renewable energy percentage for both demand measures, each with a prior-year comparison:
@@ -94,6 +94,7 @@ Cumulative performance metrics from January to the current month:
 - YTD RE% (Operational)
 - YTD RE% (Underlying) — including rooftop solar
 - Target status — shows the target percentage and whether performance is ahead of or behind the trajectory
+- **FY2030-31 WA Gov Target (75%)** — financial-year-to-date underlying RE% (July to the selected month), the gap to the target in percentage points, and how far through the financial year you are ("FY2031 month 5 of 12"). Shown when a financial-year target exists for the month's financial year.
 - YTD Emissions (Kt CO₂-e) with year-on-year change indicator
 
 #### Monthly Highlights — Generation Mix
@@ -177,6 +178,7 @@ Summary metrics displayed as cards:
 - YTD RE% (Operational) with prior-year comparison
 - YTD RE% (Underlying) with prior-year comparison
 - Year target status — shows shortfall in percentage points or "On track"
+- **Financial-year target block** — FYTD underlying RE% against the financial-year target, calculated from the quarter's end month. For Q2 (April–June) the quarter ends in June, so the block is labelled as the **full financial-year result**.
 - Q[N] Emissions (tonnes CO₂-e) with year-on-year change
 - YTD Emissions (tonnes CO₂-e) with year-on-year change
 - Q[N] Average Wholesale Price ($/MWh) — shown only if price data is available
@@ -305,7 +307,7 @@ A brief narrative stating the three scenario types and the Base Case probability
 #### Key Targets Overview
 Four summary metric cards:
 - 2040 RE Target (100%, underlying consumption basis)
-- 2030 Interim Target (82%, underlying consumption basis)
+- FY2030-31 WA Gov Target (75%, underlying consumption basis)
 - Current RE% — the latest annual result
 - Achievement Probability — Base Case probability at the 100% target from Monte Carlo analysis
 
@@ -313,11 +315,13 @@ Four summary metric cards:
 An interactive chart showing RE% pathways from the current year to 2040. Features:
 - **Scenario selector dropdown** — switches which scenario's stacked area fill is shown (Base Case, Accelerated Pipeline, Delayed Pipeline)
 - **Stacked area fill** — shows the energy mix breakdown (Wind, Solar Utility, DPV, Storage Discharge, Other RE) for the selected scenario
-- **RE% lines** for all three scenarios simultaneously (solid, dashed, dotted) plus the Actual historical line and Target milestone line (2030: 82%, 2040: 100%)
+- **RE% lines** for all three scenarios simultaneously (solid, dashed, dotted) plus the Actual historical line and Target milestone line (FY2030-31: 75%, 2040: 100%)
 - **Energy Mix hover panel** — appears to the right of the chart; hover over any year on the chart to see DPV, Solar (Utility), Wind, Storage (MWh), Other RE generation values, the RE%, and underlying demand for that year under the selected scenario
 
 #### Scenario Projections Summary
 A year-by-year projection table for the **Base Case (Step Change)** scenario showing: Year, RE%, Wind (GWh), Solar (GWh), DPV (GWh), Storage (MWh), Emissions (kt), Target Type (Ordinary / Interim Target / Major Target). Milestone years (2030, 2040) are highlighted.
+
+**Demand source:** for years covered by the latest ESOO demand projections (about ten years, e.g. to 2035), demand comes from the ESOO's Expected / High / Low growth scenarios, used for the Base Case / Accelerated / Delayed scenarios respectively. Beyond the ESOO horizon, the demand entered on each Targets & Scenarios row is used.
 
 #### Scenario Comparison — 2040 Target
 A three-row table comparing all scenarios at 2040: Scenario name, 2040 RE%, variance from 100% target (pp), probability of achievement, total RE generation (GWh), Emissions (kt), and Status.
@@ -570,6 +574,12 @@ A: RE% (Operational) shows renewables contribution to grid electricity, while RE
 
 **Q: What is the 2040 target?**
 A: The proposed target for WA's Main Grid's is for 100% renewable energy by 2040, measured on an operational consumption basis.
+
+**Q: What is the interim target?**
+A: The WA Government target is 75% renewable energy on the SWIS by FY2030-31 (1 July 2030 – 30 June 2031), measured on the underlying basis. It replaced the earlier 82% calendar-2030 interim target. The Annual Review stays calendar-year; the Monthly Dashboard and Quarterly Report show financial-year-to-date progress against it.
+
+**Q: How do I add a financial-year target?**
+A: On the Targets & Scenarios page, set *Period* to "Financial Year" when creating or editing a target. The year is the year the financial year ends in (FY2031 = July 2030 – June 2031).
 
 ### Data and Calculations
 

@@ -172,12 +172,25 @@
 
     <!-- Target Status -->
     <div class="metric-card {% if target_status.status == 'ahead' %}positive{% elif target_status.status == 'behind' %}negative{% else %}neutral{% endif %}">
-        <div class="metric-label">Target for {{ target.target_year }}</div>
-        <div class="metric-value">{{ target.target_percentage|floatformat:1 }}%</div>
+        <div class="metric-label">Target for {{ target.target_year|default:year }}</div>
+        <div class="metric-value">{% if target %}{{ target.target_percentage|floatformat:1 }}%{% else %}–{% endif %}</div>
         <div class="metric-change">
             {{ target_status.message }}
         </div>
     </div>
+
+    {% if fy_status %}
+    <!-- Financial-year target (FYTD, underlying basis) -->
+    <div class="metric-card {% if fy_status.status == 'ahead' %}positive{% else %}negative{% endif %}">
+        <div class="metric-label">{{ fy_status.label }} WA Gov Target ({{ fy_status.target.target_re_percentage|floatformat:0 }}%)</div>
+        <div class="metric-value">{{ fy_status.fytd_percentage|floatformat:1 }}%</div>
+        <div class="metric-sublabel">FYTD underlying RE%</div>
+        <div class="metric-change">
+            {{ fy_status.message }}<br>
+            FY{{ fy_status.target.year }} month {{ fy_status.month_number }} of 12
+        </div>
+    </div>
+    {% endif %}
     
     <!-- Emissions -->
     <div class="metric-card neutral">

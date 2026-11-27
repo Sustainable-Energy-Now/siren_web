@@ -3,7 +3,7 @@ Views for the SWIS 2040 Scenario Projections page.
 """
 from django.shortcuts import render
 from django.db.models import Sum
-from siren_web.models import TargetScenario, MonthlyREPerformance
+from siren_web.models import TargetScenario, MonthlyREPerformance, EsooFigure, EsooVintage
 import json
 
 SCENARIO_LABELS = {
@@ -22,10 +22,58 @@ SCENARIO_DASH = {
     'delayed_pipeline': 'dot',
 }
 
+# ESOO demand-growth scenario that stands in for each pipeline scenario's
+# consumption-growth assumption (see the scenario definitions on the page).
+ESOO_SCENARIO_FOR = {
+    'base_case': 'expected',
+    'accelerated_pipeline': 'high',
+    'delayed_pipeline': 'low',
+}
+
+
+def _esoo_demand_by_scenario():
+    """
+    Annual energy (GWh) from the latest ESOO vintage, as
+    ({scenario_type: {year: {'operational': gwh, 'underlying': gwh}}}, vintage_year, last_year).
+    Covers whatever horizon the vintage publishes (about 10 years); empty if no ESOO data.
+    """
+    vintage = EsooVintage.objects.order_by('-year').first()
+    if not vintage:
+        return {}, None, None
+
+    figures = EsooFigure.objects.filter(
+        vintage=vintage, domain='demand', metric='energy', poe_level__isnull=True,
+        demand_basis__in=['operational', 'underlying'],
+    ).exclude(validation_status='quarantined')
+
+    by_esoo = {}
+    for f in figures:
+        by_esoo.setdefault(f.demand_growth_scenario, {}).setdefault(
+            f.forecast_year, {})[f.demand_basis] = f.value
+
+    result = {}
+    last_year = None
+    for st, esoo_scn in ESOO_SCENARIO_FOR.items():
+        years = by_esoo.get(esoo_scn)
+        if years:
+            result[st] = years
+            last_year = max(last_year or 0, max(years))
+    return result, vintage.year, last_year
+
 
 def scenario_projections(request):
     """Serve the SWIS 2040 Scenario Projections report."""
-    targets = TargetScenario.objects.filter(is_active=True).order_by('scenario_type', 'year')
+    # Calendar-year rows are the projection series; financial-year rows are
+    # targets only (a FY and CY of the same number would collide on the axis).
+    all_rows = TargetScenario.objects.filter(is_active=True).order_by('scenario_type', 'year')
+    targets = all_rows.filter(period_type='calendar')
+    fy_targets = list(all_rows.filter(
+        period_type='financial', target_type__in=['major', 'interim']
+    ).order_by('year'))
+
+    # Demand for years the ESOO covers comes from the ESOO scenarios; beyond
+    # its horizon the demand stored on the TargetScenario row is kept.
+    esoo_demand, esoo_vintage_year, esoo_last_year = _esoo_demand_by_scenario()
 
     scenario_data = {}
     for t in targets:
@@ -33,7 +81,14 @@ def scenario_projections(request):
         if st not in scenario_data:
             scenario_data[st] = []
 
+        operational_demand = t.operational_demand or 0
         underlying = t.underlying_demand or 1.0
+        demand_source = 'target'
+        esoo_year = esoo_demand.get(t.scenario_type, {}).get(t.year)
+        if esoo_year:
+            operational_demand = esoo_year.get('operational', operational_demand)
+            underlying = esoo_year.get('underlying', underlying)
+            demand_source = 'esoo'
         wind = t.wind_generation or 0
         solar = t.solar_generation or 0
         dpv = t.dpv_generation or 0
@@ -60,7 +115,8 @@ def scenario_projections(request):
             'biomass_gwh': round(biomass, 0),
             'gas_gwh': round(t.gas_generation or 0, 0),
             'storage_mwh': round(t.storage or 0, 0),
-            'operational_demand': round(t.operational_demand or 0, 0),
+            'operational_demand': round(operational_demand, 0),
+            'demand_source': demand_source,
             'underlying_demand': round(underlying, 0),
             'emissions_kt': round((t.target_emissions_tonnes or 0) / 1000, 1),
             'probability': round(t.probability_percentage or 0, 0),
@@ -126,6 +182,20 @@ def scenario_projections(request):
 
     annual_review_year = current_year or 2024
 
+    # Target milestones for the chart. Financial-year targets are plotted at
+    # the middle of their FY (FY2031 = Jul 2030 - Jun 2031 -> 2030.5 on a
+    # calendar-year axis centred on mid-year).
+    milestones = []
+    for t in TargetScenario.objects.filter(
+        is_active=True, target_type__in=['major', 'interim']
+    ).order_by('year'):
+        milestones.append({
+            'x': t.year - 0.5 if t.is_financial_year else t.year,
+            'y': t.target_re_percentage,
+            'label': t.year_label,
+        })
+    fy_target = fy_targets[0] if fy_targets else None
+
     context = {
         'scenario_data_json': json.dumps(scenario_data),
         'historical_data_json': json.dumps(historical_data),
@@ -138,5 +208,9 @@ def scenario_projections(request):
         'base_2040': base_2040,
         'base_2030': base_2030,
         'annual_review_year': annual_review_year,
+        'milestones_json': json.dumps(milestones),
+        'fy_target': fy_target,
+        'esoo_vintage_year': esoo_vintage_year,
+        'esoo_last_year': esoo_last_year,
     }
     return render(request, 'ret_dashboard/scenario_projections.html', context)

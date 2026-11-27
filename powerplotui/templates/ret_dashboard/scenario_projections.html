@@ -25,6 +25,15 @@
     <button onclick="window.print()" style="padding: 8px 15px; background: #95a5a6; color: white; border: none; border-radius: 4px; font-weight: 500; cursor: pointer;">🖨 Print</button>
 </div>
 
+{% if esoo_vintage_year %}
+<div class="info-box" style="margin-bottom: 20px;">
+    <strong>Demand source:</strong> Annual demand for 2025&ndash;{{ esoo_last_year }} comes from the
+    {{ esoo_vintage_year }} ESOO demand projections (Expected / High / Low growth for the Base Case /
+    Accelerated / Delayed scenarios). Beyond {{ esoo_last_year }}, where the ESOO does not reach,
+    the demand stored on each scenario row in <a href="{% url 'ret_targets_list' %}">Targets &amp; Scenarios</a> is used.
+</div>
+{% endif %}
+
 {% if not has_data %}
 <div class="info-box warning" style="margin-bottom: 20px;">
     <strong>Example Data:</strong> No scenario projection data found in the database. Charts and metrics below use illustrative example data.
@@ -74,8 +83,8 @@
     </div>
 
     <div class="metric-card neutral">
-        <div class="metric-label">2030 Interim Target</div>
-        <div class="metric-value">82%</div>
+        <div class="metric-label">{% if fy_target %}{{ fy_target.year_label }}{% else %}FY2030-31{% endif %} WA Gov Target</div>
+        <div class="metric-value">{% if fy_target %}{{ fy_target.target_re_percentage|floatformat:"0" }}{% else %}75{% endif %}%</div>
         <div class="metric-sublabel">Underlying consumption basis</div>
         <div class="metric-change">Interim Milestone</div>
     </div>
@@ -786,6 +795,7 @@
 </style>
 
 <!-- Embed JSON data for charts -->
+<script type="application/json" id="milestones-raw">{{ milestones_json }}</script>
 <script type="application/json" id="scenario-data-raw">{{ scenario_data_json }}</script>
 <script type="application/json" id="historical-data-raw">{{ historical_data_json }}</script>
 <script type="application/json" id="scenario-labels-raw">{{ scenario_labels_json }}</script>
@@ -925,14 +935,17 @@ function renderRETrajectoryChart() {
     }
 
     // Target milestones
+    let milestones = JSON.parse(document.getElementById('milestones-raw').textContent);
+    if (!milestones.length) milestones = [{x: 2030.5, y: 75, label: 'FY2030-31'}, {x: 2040, y: 100, label: '2040'}];
     traces.push({
-        x: [2025, 2030, 2040],
-        y: [null,  82,  100],
+        x: milestones.map(m => m.x),
+        y: milestones.map(m => m.y),
+        text: milestones.map(m => m.label + ' ' + m.y + '%'),
         name: 'Target',
         type: 'scatter', mode: 'lines+markers',
         line: {color: '#e74c3c', dash: 'longdash', width: 2},
         marker: {size: 10, symbol: 'diamond', color: '#e74c3c'},
-        hovertemplate: '<b>%{x}: %{y}% Target</b><extra></extra>',
+        hovertemplate: '<b>%{text}</b><extra>Target</extra>',
     });
 
     // Vertical "current" marker

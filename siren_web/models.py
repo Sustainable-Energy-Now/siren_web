@@ -2980,14 +2980,15 @@ class MonthlyREPerformance(models.Model):
         """Get the renewable energy target for this period and the next milestone year"""
         from collections import namedtuple
 
-        # Get target for this year (targets exist for all years including 'ordinary')
-        target = TargetScenario.objects.filter(year=self.year).first()
+        # Get calendar-year target for this year (targets exist for all years including 'ordinary')
+        target = TargetScenario.objects.filter(year=self.year, period_type='calendar').first()
         if not target:
             raise ValueError(f"No target found for year {self.year}")
 
         # Find the next milestone year (major or interim) after this year
         next_milestone = TargetScenario.objects.filter(
             year__gt=self.year,
+            period_type='calendar',
             target_type__in=['major', 'interim']
         ).order_by('year').first()
 
@@ -3200,7 +3201,84 @@ class MonthlyREPerformance(models.Model):
             month__lte=self.month
         )
         return MonthlyREPerformance.aggregate_summary(ytd_records)
-    
+
+    # -------------------------------------------------------------------------
+    # Financial-year Methods (FY labelled by the year it ends in; Jul-Jun)
+    # -------------------------------------------------------------------------
+
+    @staticmethod
+    def financial_year_for(year, month):
+        """Financial year a calendar month falls in (Jul 2030 -> FY2031)."""
+        return year + 1 if month >= 7 else year
+
+    @classmethod
+    def financial_year_records(cls, fy, up_to_year=None, up_to_month=None):
+        """Records of FY `fy` (Jul fy-1 .. Jun fy), optionally up to and including a month."""
+        records = cls.objects.filter(
+            models.Q(year=fy - 1, month__gte=7) | models.Q(year=fy, month__lte=6)
+        )
+        if up_to_year is not None and up_to_month is not None:
+            records = records.filter(
+                models.Q(year__lt=up_to_year) |
+                models.Q(year=up_to_year, month__lte=up_to_month)
+            )
+        return records.order_by('year', 'month')
+
+    @property
+    def financial_year(self):
+        return self.financial_year_for(self.year, self.month)
+
+    @property
+    def financial_year_label(self):
+        fy = self.financial_year
+        return f"FY{fy - 1}-{str(fy)[2:]}"
+
+    @property
+    def financial_year_month_number(self):
+        """1 (July) .. 12 (June)."""
+        return (self.month - 7) % 12 + 1
+
+    def calculate_fytd_summary(self):
+        """Financial-year-to-date summary (1 July .. this month, inclusive)."""
+        return MonthlyREPerformance.aggregate_summary(
+            self.financial_year_records(self.financial_year, self.year, self.month)
+        )
+
+    def get_financial_year_target(self):
+        """Financial-year target (major/interim) for this record's FY, or None."""
+        return TargetScenario.objects.filter(
+            year=self.financial_year,
+            period_type='financial',
+            target_type__in=['major', 'interim']
+        ).first()
+
+    def get_fytd_status_vs_target(self):
+        """
+        FYTD underlying RE% against the FY target.
+
+        Returns None when no FY target exists for this record's financial year.
+        """
+        target = self.get_financial_year_target()
+        if not target:
+            return None
+        summary = self.calculate_fytd_summary()
+        if not summary:
+            return None
+        fytd_pct = summary['re_percentage_underlying']
+        gap = fytd_pct - target.target_re_percentage
+        return {
+            'target': target,
+            'summary': summary,
+            'fytd_percentage': fytd_pct,
+            'gap': gap,
+            'status': 'ahead' if gap >= 0 else 'behind',
+            'message': (f'✓ {abs(gap):.1f} percentage points ahead' if gap >= 0
+                        else f'⚠ {abs(gap):.1f} percentage points behind'),
+            'month_number': self.financial_year_month_number,
+            'label': self.financial_year_label,
+            'is_full_year': self.month == 6,
+        }
+
 class NewCapacityCommissioned(models.Model):
     """Track new renewable capacity commissioned"""
     facility = models.ForeignKey('facilities', on_delete=models.CASCADE, 
@@ -3500,6 +3578,18 @@ class TargetScenario(models.Model):
         help_text="Type of year: major target, interim milestone, or ordinary projection"
     )
 
+    # Whether `year` is a calendar year or a financial year (labelled by the
+    # year it ends in: FY2031 = 1 Jul 2030 - 30 Jun 2031)
+    period_type = models.CharField(
+        max_length=10,
+        choices=[
+            ('calendar', 'Calendar Year'),
+            ('financial', 'Financial Year'),
+        ],
+        default='calendar',
+        help_text="Whether the year is a calendar year or a financial year (FY2031 = Jul 2030 - Jun 2031)"
+    )
+
     # Demand projections (GWh)
     operational_demand = models.FloatField(
         null=True,
@@ -3565,21 +3655,32 @@ class TargetScenario(models.Model):
     class Meta:
         db_table = 'target_scenarios'
         ordering = ['year', 'scenario_type']
-        unique_together = [['scenario_type', 'year']]
+        unique_together = [['scenario_type', 'year', 'period_type']]
         indexes = [
             models.Index(fields=['year', 'target_type']),
             models.Index(fields=['scenario_type', 'year']),
         ]
 
     @property
+    def is_financial_year(self):
+        return self.period_type == 'financial'
+
+    @property
+    def year_label(self):
+        """'FY2030-31' for financial-year targets, otherwise the plain year."""
+        if self.is_financial_year:
+            return f"FY{self.year - 1}-{str(self.year)[2:]}"
+        return str(self.year)
+
+    @property
     def display_name(self):
         """Get display name from scenario FK or generate from type+year"""
         if self.scenario:
             return self.scenario.title
-        return f"{self.get_scenario_type_display()} - {self.year}"
+        return f"{self.get_scenario_type_display()} - {self.year_label}"
 
     def __str__(self):
-        return f"{self.display_name}: {self.target_re_percentage}% by {self.year}"
+        return f"{self.display_name}: {self.target_re_percentage}% by {self.year_label}"
 
     @property
     def total_generation(self):
@@ -3612,6 +3713,7 @@ class TargetScenario(models.Model):
             # Find major or interim target for the comparison year
             target = TargetScenario.objects.filter(
                 year=comparison_year,
+                period_type=self.period_type,
                 target_type__in=['major', 'interim']
             ).first()
 

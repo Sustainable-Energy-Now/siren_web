@@ -101,8 +101,13 @@ def ret_dashboard(request, year=None, month=None):
         })
 
     # Get target for this year
-    target = performance.get_target_for_period()
+    try:
+        target = performance.get_target_for_period()
+    except ValueError:
+        target = None
     target_status = performance.get_status_vs_target()
+    # Financial-year-to-date vs the FY target (e.g. FY2030-31 75%)
+    fy_status = performance.get_fytd_status_vs_target()
     
     # Calculate YTD summary using the model's method
     ytd_summary = performance.calculate_ytd_summary()
@@ -166,6 +171,7 @@ def ret_dashboard(request, year=None, month=None):
         'performance': performance,
         'target': target,
         'target_status': target_status,
+        'fy_status': fy_status,
         'ytd_summary': ytd_summary,
         'prev_year_performance': prev_year_performance,
         'prev_ytd_summary': prev_ytd_summary,
@@ -339,113 +345,123 @@ def generate_generation_mix_underlying_chart(performance):
                              full_html=False)
     return f'<div style="width:100%;overflow:hidden;">{chart_html}</div>'
 
+def _cumulative_underlying_series(records):
+    """
+    Cumulative underlying RE% after each successive month of `records`
+    (an ordered list of MonthlyREPerformance). Uses aggregate_summary so the
+    basis matches the targets (AEMO QED fuel mix, storage excluded).
+    Returns (x labels 'YYYY-MM', RE% values).
+    """
+    xs, ys = [], []
+    for i, record in enumerate(records):
+        summary = MonthlyREPerformance.aggregate_summary(
+            MonthlyREPerformance.objects.filter(pk__in=[r.pk for r in records[:i + 1]])
+        )
+        if summary and summary['fuel_mix_total'] > 0:
+            xs.append(f"{record.year}-{record.month:02d}")
+            ys.append(summary['re_percentage_underlying'])
+    return xs, ys
+
+
 def generate_pathway_chart(current_year, current_month):
     """
-    Generate chart showing pathway to 2040 target.
-    
-    Uses OPERATIONAL RE% (not underlying) as this is the primary policy metric.
-    Includes a cumulative YTD RE% line that builds month by month.
+    Generate chart showing pathway to the 2040 target.
+
+    Uses UNDERLYING RE% throughout, the basis the targets are set on, so the
+    monthly series, the cumulative YTD / FYTD lines and the target points are
+    compared like-for-like. Calendar targets are plotted at "{year}-12" and
+    financial-year targets at "{year}-06" (their period end).
     """
     import plotly.graph_objects as go
-    
-    # Get historical performance
+
     historical = MonthlyREPerformance.objects.filter(
         year__gte=2023
     ).order_by('year', 'month')
-    
+
     # Get targets (major and interim only)
-    targets = TargetScenario.objects.filter(
+    targets = list(TargetScenario.objects.filter(
         target_type__in=['major', 'interim']
-    ).order_by('year')
-    
-    # Prepare data for plotting - USE OPERATIONAL RE%
-    hist_years = []
-    hist_re_pct = []
-    
-    for record in historical:
-        date_label = f"{record.year}-{record.month:02d}"
-        hist_years.append(date_label)
-        hist_re_pct.append(record.re_percentage_operational)
-    
-    # Calculate cumulative YTD RE% for current year (month by month)
-    ytd_months = []
-    ytd_re_pcts = []
-    
-    # Get all months for current year up to current_month
-    current_year_data = MonthlyREPerformance.objects.filter(
-        year=current_year,
-        month__lte=current_month
-    ).order_by('month')
-    
-    if current_year_data.exists():
-        cumulative_renewable = 0
-        cumulative_operational = 0
-        
-        for record in current_year_data:
-            # Add this month's values to cumulative totals
-            cumulative_renewable += (
-                record.wind_generation +
-                record.solar_generation +
-                record.biomass_generation +
-                record.hydro_discharge +
-                record.storage_discharge
-            )
-            cumulative_operational += record.operational_demand
-            
-            # Calculate YTD RE% up to this month
-            if cumulative_operational > 0:
-                ytd_pct = (cumulative_renewable / cumulative_operational) * 100
-                ytd_months.append(f"{current_year}-{record.month:02d}")
-                ytd_re_pcts.append(ytd_pct)
-    
-    # Target trajectory
-    target_years = [t.year for t in targets]
-    target_pcts = [t.target_re_percentage for t in targets]
-    
-    # Create figure
+    ))
+
+    hist_x = [f"{r.year}-{r.month:02d}" for r in historical]
+    hist_re_pct = [r.re_percentage_underlying for r in historical]
+
+    # Cumulative calendar-YTD and financial-YTD lines for the selected month
+    ytd_records = list(MonthlyREPerformance.objects.filter(
+        year=current_year, month__lte=current_month
+    ).order_by('month'))
+    ytd_x, ytd_y = _cumulative_underlying_series(ytd_records)
+
+    fy = MonthlyREPerformance.financial_year_for(current_year, current_month)
+    fytd_records = list(MonthlyREPerformance.financial_year_records(
+        fy, current_year, current_month
+    ))
+    fytd_x, fytd_y = _cumulative_underlying_series(fytd_records)
+
+    # Target points at their period end
+    def period_end(t):
+        return f"{t.year}-06" if t.period_type == 'financial' else f"{t.year}-12"
+
+    targets.sort(key=period_end)
+    target_x = [period_end(t) for t in targets]
+    target_y = [t.target_re_percentage for t in targets]
+    target_text = [
+        f"{t.year_label if t.is_financial_year else t.year} {t.target_re_percentage:g}%"
+        for t in targets
+    ]
+
     fig = go.Figure()
-    
-    # Historical performance (monthly)
+
     fig.add_trace(go.Scatter(
-        x=hist_years,
+        x=hist_x,
         y=hist_re_pct,
         mode='lines+markers',
-        name='Monthly RE% (Operational)',
+        name='Monthly RE% (Underlying)',
         line=dict(color='#27ae60', width=2),
         marker=dict(size=6)
     ))
-    
-    # YTD RE% cumulative line (only for current year)
-    if ytd_months and ytd_re_pcts:
+
+    if ytd_x:
         fig.add_trace(go.Scatter(
-            x=ytd_months,
-            y=ytd_re_pcts,
+            x=ytd_x,
+            y=ytd_y,
             mode='lines+markers',
             name=f'YTD {current_year} RE%',
             line=dict(color='#2980b9', width=3),
             marker=dict(size=8, symbol='square')
         ))
-    
-    # Target line
-    if target_years and target_pcts:
+
+    if fytd_x:
         fig.add_trace(go.Scatter(
-            x=[str(y) for y in target_years],
-            y=target_pcts,
+            x=fytd_x,
+            y=fytd_y,
             mode='lines+markers',
+            name=f'FYTD FY{fy - 1}-{str(fy)[2:]} RE%',
+            line=dict(color='#8e44ad', width=3, dash='dot'),
+            marker=dict(size=8, symbol='circle')
+        ))
+
+    if target_x:
+        fig.add_trace(go.Scatter(
+            x=target_x,
+            y=target_y,
+            mode='lines+markers+text',
+            text=target_text,
+            textposition='top left',
             name='Target',
             line=dict(color='#e74c3c', width=2, dash='dash'),
             marker=dict(size=8, symbol='diamond')
         ))
-    
+
     fig.update_layout(
-        title=dict(text='Pathway to 2040 WA Gov Target (Operational RE%)', font=dict(color='red')),
-        xaxis_title='Year',
+        title=dict(text='Pathway to 2040 WA Gov Target (Underlying RE%)', font=dict(color='red')),
+        xaxis_title='Month',
         yaxis_title='Renewable Energy %',
         height=400,
         hovermode='x unified',
         yaxis=dict(range=[0, 100])
     )
-    
+
     chart_html = fig.to_html(include_plotlyjs=False, div_id='pathway_chart', full_html=False)
     return f'<div style="width:100%;overflow:hidden;">{chart_html}</div>'
 
@@ -567,6 +583,7 @@ def generate_annual_trends_chart(year):
     try:
         target = TargetScenario.objects.filter(
             year=year,
+            period_type='calendar',
             target_type__in=['major', 'interim']
         ).first()
         if target:
@@ -773,6 +790,7 @@ def quarterly_report(request, year, quarter):
         end_month_record = MonthlyREPerformance.objects.get(year=year, month=end_month)
         ytd_summary = end_month_record.calculate_ytd_summary()
     except MonthlyREPerformance.DoesNotExist:
+        end_month_record = None
         # Fall back to aggregate_summary if exact end month missing
         ytd_data = MonthlyREPerformance.objects.filter(year=year, month__lte=end_month)
         ytd_summary = MonthlyREPerformance.aggregate_summary(ytd_data)
@@ -795,10 +813,11 @@ def quarterly_report(request, year, quarter):
     try:
         target = TargetScenario.objects.filter(
             year=year,
+            period_type='calendar',
             target_type__in=['major', 'interim']
         ).first()
         if not target:
-            target = TargetScenario.objects.filter(year=year).first()
+            target = TargetScenario.objects.filter(year=year, period_type='calendar').first()
     except Exception:
         target = None
 
@@ -819,6 +838,10 @@ def quarterly_report(request, year, quarter):
                 'gap': gap,
                 'message': f'⚠ {abs(gap):.1f} percentage points behind'
             }
+
+    # Financial-year-to-date vs FY target, from the quarter's end-month record.
+    # Q2 (Apr-Jun) ends in June, so it is the full financial-year result.
+    fy_status = end_month_record.get_fytd_status_vs_target() if end_month_record else None
 
     comments = ReportComment.get_comments_for_report('quarterly', year, quarter=quarter)
 
@@ -841,6 +864,7 @@ def quarterly_report(request, year, quarter):
         'prev_ytd_summary': prev_ytd_summary,
         'target': target,
         'target_status': target_status,
+        'fy_status': fy_status,
         'completed_quarters': completed_quarters,
         'recent_quarters': recent_quarters,
         'annual_review_year': datetime.today().year - 1,
@@ -930,6 +954,7 @@ def annual_review(request, year):
     try:
         target = TargetScenario.objects.filter(
             year=year,
+            period_type='calendar',
             target_type__in=['major', 'interim']
         ).first()
     except Exception:

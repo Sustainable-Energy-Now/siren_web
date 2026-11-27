@@ -569,6 +569,17 @@
             </div>
         </div>
 
+        {% if fy_status %}
+        <div class="metric-card {% if fy_status.status == 'ahead' %}positive{% else %}warning{% endif %}">
+            <div class="metric-label">{% if fy_status.is_full_year %}{{ fy_status.label }} Full-Year Result{% else %}{{ fy_status.label }} FYTD{% endif %} vs {{ fy_status.target.target_re_percentage|floatformat:0 }}% Target</div>
+            <div class="metric-value">{{ fy_status.fytd_percentage|floatformat:1 }}%</div>
+            <div class="metric-sublabel">Underlying RE%, Jul–{{ quarter_end_month|slice:":3" }}</div>
+            <div class="metric-change">
+                {{ fy_status.message }}{% if not fy_status.is_full_year %} (month {{ fy_status.month_number }} of 12){% endif %}
+            </div>
+        </div>
+        {% endif %}
+
         {% if target %}
         <div class="metric-card {% if ytd_summary.re_percentage_operational >= target.target_re_percentage %}positive{% else %}warning{% endif %}">
             <div class="metric-label">{{ year }} Target {% if ytd_summary.re_percentage_operational >= target.target_re_percentage %}Exceeded{% else %}Shortfall{% endif %}</div>

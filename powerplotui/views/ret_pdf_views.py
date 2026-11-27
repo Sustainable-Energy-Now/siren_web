@@ -167,6 +167,7 @@ def generate_annual_trends_chart_image(year):
     try:
         target = TargetScenario.objects.filter(
             year=year,
+            period_type='calendar',
             target_type__in=['major', 'interim']
         ).first()
         if target:
@@ -503,6 +504,7 @@ def publish_quarterly_report(request, year, quarter):
         try:
             target = TargetScenario.objects.filter(
                 year=year,
+                period_type='calendar',
                 target_type__in=['major', 'interim']
             ).first()
         except Exception:
@@ -543,6 +545,14 @@ def publish_quarterly_report(request, year, quarter):
             with open(logo_path, 'rb') as _f:
                 logo_b64 = f'data:image/png;base64,{base64.b64encode(_f.read()).decode()}'
 
+        # FYTD vs FY target from the quarter's end-month record (Q2 = full FY)
+        try:
+            fy_status = MonthlyREPerformance.objects.get(
+                year=year, month=end_month
+            ).get_fytd_status_vs_target()
+        except MonthlyREPerformance.DoesNotExist:
+            fy_status = None
+
         # Calculate target status
         target_status = None
         if target and ytd_summary:
@@ -570,6 +580,7 @@ def publish_quarterly_report(request, year, quarter):
             'prev_ytd_summary': prev_ytd_summary,
             'target': target,
             'target_status': target_status,
+            'fy_status': fy_status,
             'new_capacity': new_capacity,
             'comments': comments,
             'executive_summary': comments.filter(category='executive_summary').first(),
@@ -695,6 +706,7 @@ def publish_annual_report(request, year):
         try:
             target = TargetScenario.objects.filter(
                 year=year,
+                period_type='calendar',
                 target_type__in=['major', 'interim']
             ).first()
         except Exception:
