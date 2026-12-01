@@ -68,7 +68,7 @@ class FacilitiesReportHandler(BaseDocumentHandler):
         base_context = self.get_base_context()
         
         # Get facilities data
-        facilities_data = facilities.objects.all()
+        facilities_data = facilities.objects.select_related('primary_grid_line')
         
         # Process facilities data if needed
         processed_facilities = []
@@ -83,7 +83,7 @@ class FacilitiesReportHandler(BaseDocumentHandler):
                 'capacity': facility.capacity if facility.capacity is not None else 'N/A',
                 'capacityfactor': facility.capacityfactor if facility.capacityfactor is not None else 'N/A',
                 'storage_hours': facility.storage_hours if facility.storage_hours is not None else 'N/A',
-                'grid_line': facility.grid_line if facility.grid_line else 'N/A',
+                'grid_line': facility.primary_grid_line.line_name if facility.primary_grid_line else 'N/A',
                 'direction': facility.direction if facility.direction else 'N/A',
                 'latitude': facility.latitude if facility.latitude is not None else 'N/A',
                 'longitude': facility.longitude if facility.longitude is not None else 'N/A',
@@ -122,12 +122,12 @@ class TechnologiesReportHandler(BaseDocumentHandler):
         technologies_data = []
         
         for technology in technology_queryset:
-            # Get the first technology year data
-            tech_year = technology.technologyyears_set.first()
+            # Cost data for the report year ((idtechnologies, year) is unique)
+            tech_year = technology.technologyyears_set.filter(year=self.demand_year).first()
             
             # Get generator or storage attributes
             generator_attrs = technology.generatorattributes_set.first()
-            storage_attrs = technology.storageattributes_set.first()
+            storage_attrs = technology.storage_attributes.first()
             
             tech_data = {
                 'name': technology.technology_name,
