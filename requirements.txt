@@ -23,7 +23,7 @@ Django==5.2.7
 django-crispy-forms==2.4
 docopt==0.6.2
 docxcompose==1.4.0
-docxtpl==0.20.2
+docform==1.1.0
 ecmwf-datastores-client==0.4.0
 et_xmlfile==2.0.0
 fonttools==4.60.1
