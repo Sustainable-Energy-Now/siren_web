@@ -18,7 +18,7 @@ def wem_price_history(request):
         <li>Generators bid to be dispatched on the lowest price for a smaller amount of energy.</li>
         <li>Coal generators must stay operational 24/7, bidding negative prices to be dispatched.</li>
         <li>Large-scale generation certificate (LGC) owners also bid in negative to receive LGCs, down to the level of $40-50 MWh.</li>
-        <li>AEMO moved to 5 minutes settlements on the 1st July 2021.</li>
+        <li>The WEM moved to 5 minute dispatch on the 1st October 2023 and 5 minute settlements on the 1st October 2025.</li>
     </ol>
 
     <h2>So, what is the direction of travel?</h2>
