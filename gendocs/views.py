@@ -1,5 +1,5 @@
 from django.shortcuts import render
-from docxtpl import DocxTemplate
+from docform import DocxTemplate
 import os
 from siren_web.models import facilities, Scenarios
 from siren_web.database_operations import fetch_full_generator_storage_data
